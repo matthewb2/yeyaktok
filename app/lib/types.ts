@@ -49,3 +49,18 @@ export type SlotState = {
   timeSlot: string;
   blocked: boolean;
 };
+
+export type Member = {
+  _id: number;
+  email: string;
+  name: string;
+  type: "customer" | "provider" | "admin" | string;
+  phone?: string | null;
+  address?: string | null;
+  image?: string | null;
+  loginType?: string;
+  token?: {
+    accessToken: string;
+    refreshToken: string;
+  };
+};

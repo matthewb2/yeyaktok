@@ -129,3 +129,95 @@ export function todayKst() {
     day: "2-digit",
   }).format(new Date());
 }
+
+export type LoginResponse = {
+  ok: number;
+  item: {
+    _id: number;
+    email: string;
+    name: string;
+    type: string;
+    phone?: string | null;
+    address?: string | null;
+    image?: string | null;
+    loginType?: string;
+    token?: { accessToken: string; refreshToken: string };
+  };
+};
+
+export async function login(email: string, password: string) {
+  return request<LoginResponse>("/users/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export type SignupResponse = {
+  ok: number;
+  item: {
+    _id: number;
+    email: string;
+    name: string;
+    type: string;
+    phone?: string | null;
+    address?: string | null;
+    image?: string | null;
+  };
+};
+
+export async function signup(input: {
+  email: string;
+  password: string;
+  name: string;
+  type: "customer" | "provider";
+  phone?: string;
+  address?: string;
+}) {
+  return request<SignupResponse>("/users/", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function signupOAuth(input: {
+  type: "customer" | "provider";
+  loginType: string;
+  email?: string;
+  name?: string;
+  image?: string;
+  extra: Record<string, unknown>;
+}) {
+  return request<SignupResponse>("/users/signup/oauth", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function loginWith(providerAccountId: string) {
+  return request<LoginResponse>("/users/login/with", {
+    method: "POST",
+    body: JSON.stringify({ providerAccountId }),
+  });
+}
+
+const MEMBER_KEY = "yeyaktalk_member";
+
+export function getStoredMember(): LoginResponse["item"] | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(MEMBER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as LoginResponse["item"];
+  } catch {
+    return null;
+  }
+}
+
+export function storeMember(member: LoginResponse["item"]) {
+  window.localStorage.setItem(MEMBER_KEY, JSON.stringify(member));
+}
+
+export function clearMember() {
+  window.localStorage.removeItem(MEMBER_KEY);
+}
+

@@ -9,6 +9,9 @@ import {
   getInbox,
   getReservationsByDate,
   getStore,
+  getStoredMember,
+  login,
+  storeMember,
   streamUrl,
   todayKst,
   toggleSlot,
@@ -43,6 +46,40 @@ export default function OwnerView({ storeId }: { storeId: string }) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [proposingId, setProposingId] = useState<string | null>(null);
   const [proposalSlot, setProposalSlot] = useState<string>("");
+  const [member, setMember] = useState<{ name: string; type: string } | null | undefined>(undefined);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginLoading, setLoginLoading] = useState(false);
+
+  useEffect(() => {
+    const m = getStoredMember();
+    if (m && (m.type === "provider" || m.type === "admin")) {
+      setMember({ name: m.name, type: m.type });
+    } else {
+      setMember(null);
+    }
+  }, []);
+
+  const handleOwnerLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginLoading(true);
+    setLoginError(null);
+    try {
+      const res = await login(loginEmail.trim(), loginPassword);
+      if (res.item.type !== "provider" && res.item.type !== "admin") {
+        setLoginError("업주(provider) 회원만 인박스에 들어갈 수 있어요.");
+        return;
+      }
+      storeMember(res.item);
+      setMember({ name: res.item.name, type: res.item.type });
+      setLoginPassword("");
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : "로그인에 실패했습니다.");
+    } finally {
+      setLoginLoading(false);
+    }
+  };
 
   useEffect(() => {
     setDate(todayKst());
@@ -83,19 +120,22 @@ export default function OwnerView({ storeId }: { storeId: string }) {
   }, [loadInbox, loadDay]);
 
   useEffect(() => {
+    if (!member) return;
     void loadStore();
-  }, [loadStore]);
+  }, [loadStore, member]);
 
   useEffect(() => {
+    if (!member) return;
     void loadInbox();
-  }, [loadInbox]);
+  }, [loadInbox, member]);
 
   useEffect(() => {
+    if (!member) return;
     void loadDay();
-  }, [loadDay]);
+  }, [loadDay, member]);
 
   useEffect(() => {
-    if (!storeId) return;
+    if (!storeId || !member) return;
     const es = new EventSource(streamUrl(storeId));
     const refresh = () => {
       void refreshAll();
@@ -108,7 +148,7 @@ export default function OwnerView({ storeId }: { storeId: string }) {
       // auto-reconnect
     };
     return () => es.close();
-  }, [storeId, refreshAll]);
+  }, [storeId, refreshAll, member]);
 
   const ownerId = store?.ownerId ?? "";
 
@@ -165,6 +205,70 @@ export default function OwnerView({ storeId }: { storeId: string }) {
 
   const slots = availability?.slots ?? [];
 
+  if (member === undefined) {
+    return (
+      <main className="mx-auto flex min-h-screen w-full max-w-3xl items-center justify-center px-6">
+        <p className="text-sm text-muted">확인 중...</p>
+      </main>
+    );
+  }
+
+  if (!member) {
+    return (
+      <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center px-6 py-16">
+        <Link href="/" className="mb-6 text-sm font-medium text-brand hover:underline">
+          ← 예약톡 홈
+        </Link>
+        <div className="rounded-3xl border border-line bg-white p-8 shadow-sm">
+          <p className="text-sm font-semibold text-brand">업주 전용</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#1a1a1a]">업주 인박스 로그인</h1>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            업주(<span className="font-medium">provider</span>) 회원만 인박스에 들어갈 수 있어요.
+          </p>
+
+          <form onSubmit={handleOwnerLogin} className="mt-6 space-y-3">
+            <label className="block text-sm text-[#444]">
+              이메일
+              <input
+                type="email"
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                required
+                className="mt-1.5 w-full rounded-xl border border-line bg-[#fafaf8] px-3 py-2.5 text-sm outline-none focus:border-brand"
+                placeholder="owner@example.com"
+              />
+            </label>
+            <label className="block text-sm text-[#444]">
+              비밀번호
+              <input
+                type="password"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                required
+                className="mt-1.5 w-full rounded-xl border border-line bg-[#fafaf8] px-3 py-2.5 text-sm outline-none focus:border-brand"
+                placeholder="비밀번호"
+              />
+            </label>
+            {loginError && (
+              <p className="rounded-xl bg-[#fdebec] px-3 py-2 text-sm text-[#b83d3d]">{loginError}</p>
+            )}
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#1f1f1f] px-5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40"
+            >
+              {loginLoading ? "로그인 중..." : "로그인하고 인박스 열기"}
+            </button>
+          </form>
+
+          <p className="mt-4 text-xs leading-5 text-muted">
+            고객이라면 <Link href={`/stores/${storeId}`} className="font-medium text-brand underline">고객 예약 화면</Link>을 이용해 주세요.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto min-h-screen w-full max-w-6xl px-6 py-10">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
@@ -178,6 +282,11 @@ export default function OwnerView({ storeId }: { storeId: string }) {
           <p className="mt-2 text-sm text-muted">
             {store?.name ?? "매장"} · 들어온 요청을 3초 만에 판단하세요.
           </p>
+          {member && (
+            <p className="mt-2 text-xs text-muted">
+              로그인: <span className="font-medium text-[#555]">{member.name}</span> ({member.type === "provider" ? "업주" : member.type})
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <div className="rounded-full bg-[#fff7e6] px-4 py-2 text-sm font-semibold text-[#a06800]">
